@@ -284,6 +284,11 @@ def score_stock(ticker, lookback_days=1):
         safety_score = max(0, min(100, 100 - ((atr_pct*0.4)+(dist_ma50*0.3)+(vol_std*0.3))*8))
         stars = 5 if acc_score>=80 else 4 if acc_score>=65 else 3 if acc_score>=50 else 2 if acc_score>=35 else 1
         ni = get_news_info(ticker)
+        high_52w = high.rolling(min(252, n)).max().iloc[-1]
+        tech_target = round(high_52w, 2) if high_52w > latest_close * 1.02 else round(latest_close * 1.08, 2)
+        tech_upside = round(((tech_target - latest_close) / latest_close) * 100, 1)
+        ni["target"] = tech_target
+        ni["upside"] = tech_upside
         buy = (acc_score >= 50 and above_ma50 and rsi < 70 and vol_ratio >= 1.2 and safety_score >= 25)
         return {"ticker": ticker, "price": round(latest_close, 2), "change_pct": round(price_change_pct, 2),
                 "vol_ratio": round(vol_ratio, 2), "rsi": round(rsi, 1), "acc_score": acc_score,
