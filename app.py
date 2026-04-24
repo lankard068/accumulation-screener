@@ -174,40 +174,47 @@ def get_market_cap_label(market_cap):
     else:
         return "Small Cap", "cap-small"
 
-def get_news_info(ticker):
-    try:
-        t = yf.Ticker(ticker)
-        info = t.info
-        current = info.get("currentPrice") or info.get("regularMarketPrice")
-        target = info.get("targetMeanPrice")
-        rec = info.get("recommendationKey", "").replace("_", " ").title()
-        upside = round(((target - current) / current) * 100, 1) if target and current and current > 0 else None
-        market_cap = info.get("marketCap")
-        earn_date, earn_soon = None, False
+def get_news_info(ticker, retries=3, delay=2):
+    for attempt in range(retries):
         try:
-            cal = t.calendar
-            if cal is not None and not cal.empty:
-                earn_raw = cal.iloc[0, 0] if hasattr(cal, 'iloc') else None
-                if earn_raw:
-                    earn_dt = pd.Timestamp(earn_raw)
-                    earn_date = earn_dt.strftime("%d %b %Y")
-                    earn_soon = (earn_dt - pd.Timestamp.now()).days <= 14
-        except: pass
-        headlines = []
-        try:
-            news = t.news
-            if news:
-                for n in news[:2]:
-                    title = n.get("title", "")
-                    if title and len(title) > 10:
-                        headlines.append(title[:85] + ("..." if len(title) > 85 else ""))
-        except: pass
-        return {"rec": rec if rec else None, "target": round(target, 2) if target else None,
-                "upside": upside, "earn_date": earn_date, "earn_soon": earn_soon,
-                "headlines": headlines, "market_cap": market_cap}
-    except:
-        return {"rec": None, "target": None, "upside": None, "earn_date": None,
-                "earn_soon": False, "headlines": [], "market_cap": None}
+            t = yf.Ticker(ticker)
+            info = t.info
+            current = info.get("currentPrice") or info.get("regularMarketPrice")
+            target = info.get("targetMeanPrice")
+            rec = info.get("recommendationKey", "").replace("_", " ").title()
+            upside = round(((target - current) / current) * 100, 1) if target and current and current > 0 else None
+            market_cap = info.get("marketCap")
+            if not target and attempt < retries - 1:
+                time.sleep(delay)
+                continue
+            earn_date, earn_soon = None, False
+            try:
+                cal = t.calendar
+                if cal is not None and not cal.empty:
+                    earn_raw = cal.iloc[0, 0] if hasattr(cal, 'iloc') else None
+                    if earn_raw:
+                        earn_dt = pd.Timestamp(earn_raw)
+                        earn_date = earn_dt.strftime("%d %b %Y")
+                        earn_soon = (earn_dt - pd.Timestamp.now()).days <= 14
+            except: pass
+            headlines = []
+            try:
+                news = t.news
+                if news:
+                    for n in news[:2]:
+                        title = n.get("title", "")
+                        if title and len(title) > 10:
+                            headlines.append(title[:85] + ("..." if len(title) > 85 else ""))
+            except: pass
+            return {"rec": rec if rec else None, "target": round(target, 2) if target else None,
+                    "upside": upside, "earn_date": earn_date, "earn_soon": earn_soon,
+                    "headlines": headlines, "market_cap": market_cap}
+        except Exception:
+            if attempt < retries - 1:
+                time.sleep(delay)
+            continue
+    return {"rec": None, "target": None, "upside": None, "earn_date": None,
+            "earn_soon": False, "headlines": [], "market_cap": None}
 
 def generate_analysis_b(row):
     vol = row["vol_ratio"]
